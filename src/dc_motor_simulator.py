@@ -5,9 +5,9 @@ import numpy as np
 
 
 def run_advanced_dc_simulator():
-  # Hazır Endüstriyel Motor Profilleri
+  # Pre-configured Industrial Motor Profiles
   presets = {
-      "Lab Motoru (24V, 150W)": {
+      "Lab Motor (24V, 150W)": {
           "Vt": 24.0,
           "Ra": 0.8,
           "La": 0.015,
@@ -16,7 +16,7 @@ def run_advanced_dc_simulator():
           "B": 0.001,
           "T_max": 4.0,
       },
-      "E-Bisiklet (48V, 1.5kW)": {
+      "E-Bike Drive (48V, 1.5kW)": {
           "Vt": 48.0,
           "Ra": 0.25,
           "La": 0.008,
@@ -25,7 +25,7 @@ def run_advanced_dc_simulator():
           "B": 0.004,
           "T_max": 25.0,
       },
-      "Endüstriyel Vinç (220V, 5kW)": {
+      "Industrial Hoist (220V, 5kW)": {
           "Vt": 220.0,
           "Ra": 0.65,
           "La": 0.045,
@@ -37,17 +37,17 @@ def run_advanced_dc_simulator():
   }
 
   state = {
-      "preset": "Lab Motoru (24V, 150W)",
-      "motor_type": "Şönt / Serbest Uyartımlı",
+      "preset": "Lab Motor (24V, 150W)",
+      "motor_type": "Shunt / Separately Excited",
       "Vt": 24.0,
       "Ra": 0.8,
-      "R_starter": 0.0,  # Yol verme direnci (Ohm)
-      "T_load": 1.2,  # Yük torku (Nm)
-      "pi_active": False,  # Kapalı çevrim PI hız kontrolcüsü
-      "target_rpm": 1200.0,  # PI hedef devri
+      "R_starter": 0.0,  # External starter resistance (Ohms)
+      "T_load": 1.2,  # Mechanical load torque (Nm)
+      "pi_active": False,  # Closed-loop PI speed controller
+      "target_rpm": 1200.0,  # PI target speed reference
   }
 
-  # --- KARARLI HAL (STEADY-STATE) HESAPLAMALARI ---
+  # --- STEADY-STATE CALCULATIONS ---
   def compute_steady_state():
     p = presets[state["preset"]]
     Vt = state["Vt"]
@@ -55,20 +55,20 @@ def run_advanced_dc_simulator():
     K = p["K"]
     m_type = state["motor_type"]
 
-    if m_type == "Şönt / Serbest Uyartımlı":
+    if m_type == "Shunt / Separately Excited":
       Ia_start = Vt / Ra_tot
       T_start = K * Ia_start
       T = np.linspace(0.05, T_start, 250)
       Ia = T / K
       omega = np.maximum(0.0, (Vt - Ia * Ra_tot) / K)
-    else:  # Seri DC Motor (Phi = c * Ia -> T = K_s * Ia^2)
-      K_s = K * 0.25  # Seri uyartım sabiti
+    else:  # Series DC Motor (Phi = c * Ia -> T = K_s * Ia^2)
+      K_s = K * 0.25  # Series excitation constant
       Ia_start = Vt / Ra_tot
       T_start = K_s * (Ia_start**2)
       T = np.linspace(0.05, T_start, 250)
       Ia = np.sqrt(T / K_s)
       omega = np.maximum(0.0, (Vt - Ia * Ra_tot) / (K_s * Ia))
-      omega = np.minimum(omega, 600.0)  # Boşta aşırı hızlanma grafik sınırı
+      omega = np.minimum(omega, 600.0)  # Overspeed runaway display cap
 
     rpm = omega * 60.0 / (2.0 * np.pi)
     P_in = Vt * Ia
@@ -76,7 +76,7 @@ def run_advanced_dc_simulator():
     eff = np.where(P_in > 0, np.clip((P_out / P_in) * 100.0, 0, 96), 0.0)
     return T, rpm, eff, Ia, T_start
 
-  # --- GEÇİCİ HAL (TRANSIENT - ZAMAN DOMAIN) SİMÜLASYONU ---
+  # --- TRANSIENT (TIME-DOMAIN) SIMULATION ---
   def compute_transient():
     p = presets[state["preset"]]
     Vt_nom = state["Vt"]
@@ -90,19 +90,18 @@ def run_advanced_dc_simulator():
     pi_on = state["pi_active"]
     w_ref = state["target_rpm"] * 2.0 * np.pi / 60.0
 
-    dt = 0.0005  # 0.5 ms adım
+    dt = 0.0005  # 0.5 ms time step
     t = np.arange(0, 1.5, dt)
     ia_arr = np.zeros_like(t)
     rpm_arr = np.zeros_like(t)
-    vt_arr = np.zeros_like(t)
 
     ia = 0.0
     w = 0.0
     integral_err = 0.0
-    Kp, Ki = 0.35, 4.5  # PI Kontrolcü kazançları
+    Kp, Ki = 0.35, 4.5  # PI controller gains
 
     for i in range(len(t)):
-      # t = 0.75 saniyede ani yük darbesi (step load) uygula
+      # Apply step load disturbance at t = 0.75 s
       current_T_load = T_load * 0.4 if t[i] < 0.75 else T_load
 
       if pi_on:
@@ -112,7 +111,7 @@ def run_advanced_dc_simulator():
       else:
         Vt_applied = Vt_nom
 
-      if m_type == "Şönt / Serbest Uyartımlı":
+      if m_type == "Shunt / Separately Excited":
         Ea = K * w
         Tem = K * ia
       else:
@@ -120,7 +119,7 @@ def run_advanced_dc_simulator():
         Ea = K_s * ia * w
         Tem = K_s * (ia**2)
 
-      # Diferansiyel denklemlerin Euler integrasyonu
+      # Euler numerical integration of electro-mechanical ODEs
       dia = (Vt_applied - Ea - ia * Ra_tot) / La
       dw = (Tem - current_T_load - B * w) / J
 
@@ -129,88 +128,82 @@ def run_advanced_dc_simulator():
 
       ia_arr[i] = ia
       rpm_arr[i] = w * 60.0 / (2.0 * np.pi)
-      vt_arr[i] = Vt_applied
 
     return t, ia_arr, rpm_arr
 
-  # --- GRAFİK PENCERESİ VE PANEL DÜZENİ ---
-  fig = plt.figure(figsize=(13, 8.2))
+  # --- FIGURE & DASHBOARD LAYOUT ---
+  fig = plt.figure(figsize=(13.2, 8.2))
   fig.canvas.manager.set_window_title(
-      "EEC 3003 - Gelişmiş DC Motor Analiz Kokpiti"
+      "EEC 3003 - Advanced DC Motor Analysis Cockpit"
   )
   plt.subplots_adjust(
-      left=0.24, right=0.96, top=0.90, bottom=0.24, wspace=0.28, hspace=0.32
+      left=0.25, right=0.96, top=0.90, bottom=0.24, wspace=0.28, hspace=0.32
   )
   fig.suptitle(
-      "EEC 3003 - DC Motor Kararlı Hal ve Geçici Hal Performans Simülatörü",
+      "EEC 3003 - DC Motor Steady-State & Transient Performance Simulator",
       fontsize=13,
       fontweight="bold",
   )
 
-  # 4 Alt Grafik (2x2 Grid)
-  ax_tn = fig.add_subplot(2, 2, 1)  # Tork - Hız
-  ax_eff = fig.add_subplot(2, 2, 3)  # Tork - Verim
-  ax_ia_t = fig.add_subplot(2, 2, 2)  # Kalkış Akımı Ia(t)
-  ax_w_t = fig.add_subplot(2, 2, 4)  # Geçici Hal Devir N(t)
+  # 2x2 Subplot Grid
+  ax_tn = fig.add_subplot(2, 2, 1)
+  ax_eff = fig.add_subplot(2, 2, 3)
+  ax_ia_t = fig.add_subplot(2, 2, 2)
+  ax_w_t = fig.add_subplot(2, 2, 4)
 
-  # İlk hesaplamalar
   T, rpm, eff, _, _ = compute_steady_state()
   t, ia_t, rpm_t = compute_transient()
 
   (line_tn,) = ax_tn.plot(T, rpm, color="#1f77b4", lw=2.2)
-  ax_tn.set_title("Kararlı Hal: Tork - Hız Karakteristiği", fontsize=10.5)
-  ax_tn.set_ylabel("Devir (RPM)")
+  ax_tn.set_title("Steady-State: Torque - Speed Characteristic", fontsize=10.5)
+  ax_tn.set_ylabel("Speed (RPM)")
   ax_tn.grid(True, linestyle="--", alpha=0.5)
 
   (line_eff,) = ax_eff.plot(T, eff, color="#2ca02c", lw=2.2)
-  ax_eff.set_title("Kararlı Hal: Verim Eğrisi", fontsize=10.5)
-  ax_eff.set_xlabel("Yük Torku T (Nm)")
-  ax_eff.set_ylabel("Verim (%)")
+  ax_eff.set_title("Steady-State: Efficiency Curve", fontsize=10.5)
+  ax_eff.set_xlabel("Load Torque T (Nm)")
+  ax_eff.set_ylabel("Efficiency (%)")
   ax_eff.set_ylim(0, 100)
   ax_eff.grid(True, linestyle="--", alpha=0.5)
 
   (line_iat,) = ax_ia_t.plot(t, ia_t, color="#d62728", lw=2.0)
   ax_ia_t.axvline(
-      0.75, color="gray", linestyle=":", label="t=0.75s Tam Yük Darbesi"
+      0.75, color="gray", linestyle=":", label="t=0.75s Full-Load Step"
   )
   ax_ia_t.set_title(
-      "Geçici Hal: Kalkış & Yük Akımı Ia(t)", fontsize=10.5
+      "Transient: Starting & Load Current Ia(t)", fontsize=10.5
   )
-  ax_ia_t.set_ylabel("Armatür Akımı (A)")
+  ax_ia_t.set_ylabel("Armature Current (A)")
   ax_ia_t.legend(loc="upper right", fontsize=8.5)
   ax_ia_t.grid(True, linestyle="--", alpha=0.5)
 
   (line_wt,) = ax_w_t.plot(t, rpm_t, color="#9467bd", lw=2.0)
   ax_w_t.axvline(0.75, color="gray", linestyle=":")
-  ax_w_t.set_title("Geçici Hal: Devir Tepkisi N(t)", fontsize=10.5)
-  ax_w_t.set_xlabel("Zaman t (saniye)")
-  ax_w_t.set_ylabel("Devir (RPM)")
+  ax_w_t.set_title("Transient: Speed Response N(t)", fontsize=10.5)
+  ax_w_t.set_xlabel("Time t (seconds)")
+  ax_w_t.set_ylabel("Speed (RPM)")
   ax_w_t.grid(True, linestyle="--", alpha=0.5)
 
-  # --- SOL KONTROL PANELİ (RADIO & CHECKBOX & BUTON) ---
-  ax_preset = plt.axes([0.02, 0.68, 0.17, 0.19], facecolor="#f4f6f8")
-  ax_preset.set_title("1. Hazır Motor Profili", fontsize=9.5, fontweight="bold")
+  # --- LEFT CONTROL PANEL ---
+  ax_preset = plt.axes([0.02, 0.68, 0.18, 0.19], facecolor="#f4f6f8")
+  ax_preset.set_title("1. Motor Preset Profile", fontsize=9.5, fontweight="bold")
   radio_preset = RadioButtons(ax_preset, list(presets.keys()))
 
-  ax_type = plt.axes([0.02, 0.49, 0.17, 0.14], facecolor="#f4f6f8")
-  ax_type.set_title("2. Motor Uyartım Tipi", fontsize=9.5, fontweight="bold")
+  ax_type = plt.axes([0.02, 0.49, 0.18, 0.14], facecolor="#f4f6f8")
+  ax_type.set_title("2. Excitation Topology", fontsize=9.5, fontweight="bold")
   radio_type = RadioButtons(
-      ax_type, ["Şönt / Serbest Uyartımlı", "Seri DC Motor"]
+      ax_type, ["Shunt / Separately Excited", "Series DC Motor"]
   )
 
-  ax_pi = plt.axes([0.02, 0.35, 0.17, 0.09], facecolor="#f4f6f8")
-  ax_pi.set_title("3. Hız Regülasyonu", fontsize=9.5, fontweight="bold")
-  check_pi = CheckButtons(ax_pi, ["PI Kontrolcü Aktif"], [False])
+  ax_pi = plt.axes([0.02, 0.35, 0.18, 0.09], facecolor="#f4f6f8")
+  ax_pi.set_title("3. Speed Regulation", fontsize=9.5, fontweight="bold")
+  check_pi = CheckButtons(ax_pi, ["PI Controller Active"], [False])
 
-  ax_save = plt.axes([0.02, 0.24, 0.17, 0.06])
+  ax_save = plt.axes([0.02, 0.24, 0.18, 0.06])
   btn_save = Button(
-      ax_save,
-      "Grafiği PNG Kaydet",
-      color="#e1ecf4",
-      hovercolor="#cce0f0",
+      ax_save, "Export PNG Plot", color="#e1ecf4", hovercolor="#cce0f0"
   )
 
-  # Özet Metin Kutusu
   summary_text = fig.text(
       0.02,
       0.04,
@@ -219,34 +212,34 @@ def run_advanced_dc_simulator():
       bbox=dict(boxstyle="round", facecolor="#fff8dc", edgecolor="#d4c485"),
   )
 
-  # --- ALT SÜRGÜLER (SLIDERS) ---
+  # --- BOTTOM SLIDERS ---
   s_vt = Slider(
-      plt.axes([0.33, 0.14, 0.58, 0.025]),
-      "Terminal Gerilimi Vt (V)",
+      plt.axes([0.34, 0.14, 0.57, 0.025]),
+      "Terminal Voltage Vt (V)",
       12.0,
       250.0,
       valinit=state["Vt"],
       valstep=1.0,
   )
   s_rstart = Slider(
-      plt.axes([0.33, 0.10, 0.58, 0.025]),
-      "Yol Verme Direnci R_st (Ω)",
+      plt.axes([0.34, 0.10, 0.57, 0.025]),
+      "Starter Resistance R_st (Ω)",
       0.0,
       10.0,
       valinit=state["R_starter"],
       valstep=0.2,
   )
   s_tload = Slider(
-      plt.axes([0.33, 0.06, 0.58, 0.025]),
-      "Nominal Yük Torku (Nm)",
+      plt.axes([0.34, 0.06, 0.57, 0.025]),
+      "Nominal Load Torque (Nm)",
       0.2,
       80.0,
       valinit=state["T_load"],
       valstep=0.2,
   )
   s_target = Slider(
-      plt.axes([0.33, 0.02, 0.58, 0.025]),
-      "PI Hedef Devir (RPM)",
+      plt.axes([0.34, 0.02, 0.57, 0.025]),
+      "PI Target Speed (RPM)",
       300.0,
       3500.0,
       valinit=state["target_rpm"],
@@ -279,11 +272,11 @@ def run_advanced_dc_simulator():
     steady_rpm = rpm_t[-1]
     steady_ia = ia_t[-1]
     summary_text.set_text(
-        f"ANALİZ ÖZETİ:\n"
-        f"• Kalkış Torku: {T_start:.2f} Nm\n"
-        f"• Maks. Kalkış Akımı: {peak_ia:.2f} A\n"
-        f"• Tam Yük Devri: {steady_rpm:.0f} RPM\n"
-        f"• Tam Yük Akımı: {steady_ia:.2f} A"
+        f"ANALYSIS SUMMARY:\n"
+        f"• Starting Torque: {T_start:.2f} Nm\n"
+        f"• Peak Inrush Current: {peak_ia:.2f} A\n"
+        f"• Full-Load Speed: {steady_rpm:.0f} RPM\n"
+        f"• Full-Load Current: {steady_ia:.2f} A"
     )
     fig.canvas.draw_idle()
 
@@ -304,9 +297,9 @@ def run_advanced_dc_simulator():
     update_all()
 
   def on_save_click(event):
-    filename = f"dc_motor_analiz_{datetime.now().strftime('%H%M%S')}.png"
+    filename = f"dc_motor_analysis_{datetime.now().strftime('%H%M%S')}.png"
     fig.savefig(filename, dpi=300)
-    print(f"Grafik kaydedildi: {filename}")
+    print(f"Plot exported: {filename}")
 
   radio_preset.on_clicked(on_preset_change)
   radio_type.on_clicked(on_type_change)
