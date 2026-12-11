@@ -1,17 +1,42 @@
-# EEC 3003 - Advanced DC Motor Steady-State & Transient Simulator
+# EEE 3003 — Interactive DC Motor Performance Simulator
 
-![DC Motor Analysis Cockpit](dc_motor_analiz_212748.png)
+**Muğla Sıtkı Koçman University — Department of Electrical and Electronics Engineering**  
+**Course:** EEE 3003 Electromechanical Energy Conversion (Section 3)  
+**Group:** Group 3 (3rd Year Undergraduate)  
+**Instructor:** Dr. Öğr. Üyesi Rıdvan Keskin  
 
-An interactive Python simulation cockpit developed for the **EEC 3003 Electric Machines and Transformers** course. The tool analyzes both the **steady-state** characteristics and **time-domain transient** dynamics of DC motors under various excitation topologies and load disturbances.
+### Project Links & Deliverables
+* **YouTube Demonstration Video:** [Watch Simulator Demo on YouTube](https://www.youtube.com/watch?v=idf7i8_R92A)
+* **Technical Project Report:** [`EEE3003_Section3_Group3_DC_Motor_Simulator_Report.docx`](./EEE3003_Section3_Group3_DC_Motor_Simulator_Report.docx)
 
-## Key Features
-- **Excitation Topology Comparison:** Side-by-side analysis of **Shunt / Separately Excited** ($T \propto I_a$) and **Series** ($T \propto I_a^2$) DC motor Torque-Speed ($N-T$) and Efficiency ($\eta$) curves.
-- **Time-Domain Transient Simulation:** Numerical Euler integration of coupled electrical ($V_t = E_a + I_a R_a + L_a \frac{dI_a}{dt}$) and mechanical ($J \frac{d\omega}{dt} = T_{em} - T_{load} - B\omega$) differential equations to capture starting inrush current $I_a(t)$ and speed response $N(t)$.
-- **Starter Resistance ($R_{st}$) Limiter:** Demonstrates inrush current suppression during motor startup using external series resistance.
-- **Closed-Loop PI Speed Controller:** Compensates for sudden step-load disturbances ($t = 0.75\text{ s}$) by dynamically regulating terminal voltage $V_t$ to hold target RPM.
-- **Industrial Motor Presets:** Pre-configured parameters for a Lab Motor (24V, 150W), E-Bike Traction Drive (48V, 1.5kW), and Industrial Hoist Series Motor (220V, 5kW).
+---
+
+## Project Group Members (Group 3 — Section 3)
+
+| Student Number | Name and Surname |
+| :--- | :--- |
+| 230702053 | Yahya Turgut Akkaş |
+| 230702024 | Necip Bay |
+| 230702041 | Numan Bilgin Seçilmiş |
+
+---
+
+## Overview & Key Features
+This repository contains a Python-based interactive desktop cockpit (`src/dc_motor_simulator.py`) for analyzing both **steady-state** and **time-domain transient** performance of Direct Current (DC) motors.
+
+* **Excitation Topologies:** Switch in real time between **Shunt / Separately Excited** ($\Phi = \text{const}$) and **Series DC Motor** ($\Phi \propto I_a$) models.
+* **Industrial Motor Presets:** Includes validated parameter profiles for **Lab Motor (24V, 150W)**, **E-Bike Drive (48V, 1.5kW)**, and **Industrial Hoist (220V, 5kW)**.
+* **Transient ODE Solver:** Solves coupled electro-mechanical differential equations via Euler integration ($\Delta t = 0.5\text{ ms}$) to capture starting inrush current and step-load disturbances at $t = 0.75\text{ s}$.
+* **Protection & Control:** Evaluate starting current suppression using external **Starter Resistance ($R_{st}$)** and zero-droop speed regulation using a **Closed-Loop PI Speed Controller**.
+* **Live Analysis Summary & Export:** Displays starting torque, peak inrush current, full-load speed, full-load current, and full-load efficiency ($\eta$), with one-click **300-DPI PNG** plot export.
+
+![DC Motor Simulator Preview](./dc_motor_sim_20261211_205939.png)
+
+---
 
 ## Installation & Usage
-1. Install dependencies:
-```bash
-pip install numpy matplotlib
+
+1. **Clone the repository:**
+   ```bash
+   git clone [https://github.com/YOUR_USERNAME/YOUR_REPO_NAME.git](https://github.com/YOUR_USERNAME/YOUR_REPO_NAME.git)
+   cd YOUR_REPO_NAME
